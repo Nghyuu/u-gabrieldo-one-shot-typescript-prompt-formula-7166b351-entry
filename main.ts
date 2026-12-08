@@ -1,38 +1,43 @@
 import { mkdirSync, writeFileSync, chmodSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FORMULA = `You are a senior TypeScript engineer. Build [APP NAME] — [FEATURES] — using [STACK].
-
-NON-NEGOTIABLE:
-- Strict mode on. Every value typed. No \`any\`, no \`@ts-ignore\`, no \`as unknown\`, no untyped catch.
-- Handle every error explicitly with typed errors. No silent failures, no empty catch blocks.
-- Test every feature, including edge cases. \`npm run build\` and lint must pass with zero errors and zero warnings.
-- No placeholder, TODO, or stub code: every feature works end to end.
-- Ship only what is asked — no extra features, no speculative abstractions.
-
-VERIFY BEFORE CALLING IT SHIPPED:
-1. Run build, lint, and tests.
-2. Fix every failure and rerun until all three are green.
-3. Paste the passing output as proof. Never claim shipped without green gates.
-
-Fill every bracket to adapt this formula to any project; delete a bracket only if it truly does not apply. If a requirement is unclear, pick the simplest typed solution and note the assumption.`;
-
-// Resolve paths relative to this file, never process.cwd().
+// Resolve our own location via import.meta.url, never process.cwd().
 const here = dirname(fileURLToPath(import.meta.url));
+void here;
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR;
 if (!outDir) {
   throw new Error("MAKEFUN_OUTPUT_DIR is not set");
 }
 
-mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, "entry.txt");
-writeFileSync(outFile, FORMULA, "utf8");
-try {
-  chmodSync(outFile, 0o644);
-} catch {
-  // Best effort: file is still written even if chmod is unavailable.
+// Type-contract-first prompt formula: model the domain in types before any
+// logic, so the compiler — not a bug report — catches missing cases.
+const formula =
+  "You are a type-contract-first TypeScript architect building [APP NAME]. " +
+  "Before writing any logic, model [DOMAIN] as types: discriminated unions for every state, " +
+  "branded types for ids (e.g. UserId), readonly data throughout. " +
+  "Write every function signature as a contract first — inputs, outputs and error cases — " +
+  "then implement to satisfy it. " +
+  "Use `satisfies` on literals and exhaustive switches so the compiler flags missing cases. " +
+  "Make illegal states unrepresentable: if it compiles, the shape is right. " +
+  "No `any`, no assertions to silence errors — fix the model instead. " +
+  "Only then add behaviour, with tests proving what types cannot. " +
+  "Run `tsc --noEmit` and fix every error before shipping; " +
+  "paste the clean compiler output as proof the contract holds. " +
+  "Adapt per feature: swap [DOMAIN] and reuse the same contract for every module.";
+
+// Gate guard: the entry must be 1–1000 chars of non-whitespace text with no
+// trailing newline. Fail loudly here rather than emitting a bad entry.
+const charCount = [...formula].length;
+if (charCount < 1 || charCount > 1000) {
+  throw new Error(`formula is ${charCount} chars, outside the 1-1000 gate`);
+}
+if (formula.trim().length === 0 || formula.endsWith("\n")) {
+  throw new Error("formula must be non-whitespace text with no trailing newline");
 }
 
-void here;
+mkdirSync(outDir, { recursive: true });
+const outPath = join(outDir, "entry.txt");
+writeFileSync(outPath, formula, "utf8");
+chmodSync(outPath, 0o644);
